@@ -31,6 +31,7 @@ const catalog = new Map((await res.json()).data.filter(m => !m.id.startsWith('~'
 const tail = id => id.split('/').pop().toLowerCase();
 const byTail = new Map();
 for (const id of catalog.keys()) byTail.set(tail(id), [...(byTail.get(tail(id)) || []), id]);
+// The catalog's date is when OpenRouter listed the model; modelun's `released` is preferred where it has one
 const released = m => new Date(m.created * 1000).toISOString().slice(0, 10);
 const perMillion = price => Number((Number(price) * 1e6).toPrecision(6));
 
@@ -46,7 +47,7 @@ for (const [key, config] of Object.entries(handWrittenModels)) {
   const id = openrouterId(key, config);
   if (!id) continue;
   keyOf.set(id, key);
-  out[key] = { openrouter: id, released: released(catalog.get(id)) };
+  out[key] = { openrouter: id, released: meta.get(id)?.released || released(catalog.get(id)) };
 }
 
 // A generated model older than its lab's current hand-written lineup is legacy
@@ -57,10 +58,18 @@ for (const [key, config] of Object.entries(handWrittenModels)) {
   if (date && !config.legacy && !(lineupStart[lab] <= date)) lineupStart[lab] = date;
 }
 
+// ...and so is one whose family has a model released more than SUPERSEDED_DAYS after it. The window
+// keeps the tiers of one generation current together
+const SUPERSEDED_DAYS = 90;
+const runnable = roster.map(slug => meta.get(slug)).filter(m => !m.not_run_after && !unrunnableSlugs.has(m.slug));
+const familyOf = m => m.line || m.family;
+const newest = {};
+for (const m of runnable) if (m.released && !(newest[familyOf(m)] >= m.released)) newest[familyOf(m)] = m.released;
+const superseded = (m, date) => (new Date(newest[familyOf(m)]) - new Date(date)) / 864e5 > SUPERSEDED_DAYS;
+
 const skipped = [];
-for (const slug of roster) {
-  const m = meta.get(slug);
-  if (m.not_run_after || unrunnableSlugs.has(slug)) continue;
+for (const m of runnable) {
+  const slug = m.slug;
   const panel = { panel: true, family: m.family, origin: m.origin, open: m.open, ...(m.provider && { pin: m.provider }) };
   const key = keyOf.get(slug) || (handWrittenModels[m.label] && m.label);
   if (key) {
@@ -72,15 +81,16 @@ for (const slug of roster) {
     skipped.push(`${slug}: ${m.host ? `served by ${m.host}; needs a hand-written entry` : 'not in the OpenRouter catalog'}`);
     continue;
   }
+  const date = m.released || released(or);
   out[m.label] = {
     provider: 'openrouter',
     modelName: slug,
     openrouter: slug,
     displayName: or.name.replace(/^[^:]+:\s*/, ''),
-    ...(released(or) < lineupStart[labOf({ openrouter: slug })] && { legacy: true }),
+    ...((date < lineupStart[labOf({ openrouter: slug })] || superseded(m, date)) && { legacy: true }),
     maxChars: or.context_length * CHARS_PER_TOKEN,
     cost: { input: perMillion(or.pricing.prompt), output: perMillion(or.pricing.completion) },
-    released: released(or),
+    released: date,
     ...panel,
   };
 }

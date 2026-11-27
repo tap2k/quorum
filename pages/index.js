@@ -16,7 +16,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const LAB_FILTERS = ['All', ...Object.values(LAB_GROUPS), SMALL_LABS];
 
-const DEFAULT_MODELS = ['claude-sonnet-5.5', 'gpt-6.1-sol', 'gemini-3.8-flash', 'grok-4.7', 'muse-spark-1.3', 'deepseek-v4-pro', 'kimi-k3', 'glm-5.3'];
+const DEFAULT_MODELS = ['claude-sonnet-5.5', 'gpt-6.2-sol', 'gemini-3.8-flash', 'grok-4.7', 'muse-spark-1.3', 'deepseek-v4-pro', 'kimi-k3', 'glm-5.3'];
 
 export default function Home() {
   const [messages, setMessages] = useState([]);

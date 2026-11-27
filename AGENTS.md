@@ -9,7 +9,7 @@ This file provides context for AI coding assistants (Claude Code, Cursor, Codex,
 - Compare responses from different AI providers side-by-side
 - Customize system prompts for each conversation
 - Synthesize insights from multiple AI responses
-- ~70 current models (140 including legacy) across 25+ labs: direct (Anthropic, OpenAI, Google, xAI, Meta), DeepInfra-hosted open models, and every runnable modelun consensus-panel model via OpenRouter
+- ~75 current models (173 including legacy) across 25+ labs: direct (Anthropic, OpenAI, Google, xAI, Meta), DeepInfra-hosted open models, and every runnable modelun consensus-panel model via OpenRouter
 
 ## Development Commands
 
@@ -53,7 +53,7 @@ Environment variables are configured in `.env` file (see `.env.example` for temp
 - Written by `node scripts/sync-panel.mjs [path/to/modelun]` from modelun's `studies/consensus/spec/models.txt` and `models.json` plus the live OpenRouter catalog
 - Holds the runnable panel models (skips `not_run_after`, `unrunnable`, models missing from OpenRouter, and `host: deepinfra` models without a hand-written entry) and the OpenRouter id of every hand-written model OpenRouter serves
 - Merged into `modelConfigs` over `handWrittenModels`; a hand-written entry wins and gains only `openrouter`, `pin`, `released` and the panel fields (`panel`, `family`, `origin`, `open`)
-- A generated model older than its lab's current hand-written lineup is `legacy`
+- A generated model is `legacy` when it is older than its lab's current hand-written lineup, or when its family (modelun's `line`, else `family`) has a model released more than 90 days after it
 - Re-run when modelun's roster changes
 
 **Routing** (`routeFor` in `lib/llm.js`): the model's own provider when its key is set, else OpenRouter under its `openrouter` id with modelun's provider `pin` (`allow_fallbacks: false`). Fallback replies carry `via: 'OpenRouter'`. Web search follows the route, so it is off through OpenRouter.
@@ -75,9 +75,9 @@ Environment variables are configured in `.env` file (see `.env.example` for temp
 
 Hand-written entries (pricing, context windows, provider routing, per-model quirks) live in [`lib/llm.js`](lib/llm.js) under `handWrittenModels`; `modelConfigs` adds the generated panel models. Highlights by provider:
 
-- **Anthropic** — Claude Fable 5.1, Mythos 5, Opus 5.5, Sonnet 5.5, Haiku 5.5 (+ legacy Fable 5, Opus 5, Sonnet 5, Haiku 4.5, Opus 4.5–4.8, Sonnet 4.5–4.6)
-- **OpenAI** — GPT-6 Astra, GPT-6.1 Sol, GPT-6 Luna, GPT-5.6 Terra
-- **Google** — Gemini 4 Argon, 3.1 Pro, 3.8 Flash, 3.5 Flash Lite
+- **Anthropic** — Claude Fable 5.2, Mythos 5, Opus 5.5, Sonnet 5.5, Haiku 5.5 (+ legacy Fable 5.1, Fable 5, Opus 5, Sonnet 5, Haiku 4.5, Opus 4.5–4.8, Sonnet 4.5–4.6)
+- **OpenAI** — GPT-6.2 Astra, GPT-6.2 Sol, GPT-6 Luna, GPT-5.6 Terra
+- **Google** — Gemini 4 Argon, Carbon, Neon, Hydrogen, 3.1 Pro, 3.8 Flash, 3.5 Flash Lite
 - **xAI** — Grok 4.7
 - **Meta** — Muse Wonder, Muse Spark 1.3 (direct via Meta Model API); Muse Glimmer 30B, Llama 4 Scout (via DeepInfra)
 - **DeepSeek** (via DeepInfra) — V4 Pro, V4.1 Flash
