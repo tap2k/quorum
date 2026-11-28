@@ -8,6 +8,7 @@ import {
   TrashIcon,
   ArrowPathIcon,
   ExclamationCircleIcon,
+  StopIcon,
   ArrowRightIcon,
   KeyIcon
 } from '@heroicons/react/24/outline';
@@ -23,7 +24,7 @@ export default function Home() {
   const [input, setInput] = useState('');
   const [selectedModels, setSelectedModels] = useState(DEFAULT_MODELS);
   const [systemPrompt, setSystemPrompt] = useState('You are a helpful assistant.');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [showSystemPrompt, setShowSystemPrompt] = useState(false);
   const [showApiKeys, setShowApiKeys] = useState(false);
   const [temperature, setTemperature] = useState(0.7);
@@ -79,72 +80,96 @@ export default function Home() {
     await runMessages(newMessages);
   };
 
+  // Abort controllers for requests in flight, keyed by turn timestamp and model
+  const inFlight = useRef(new Map());
+  const cardKey = (timestamp, model) => `${timestamp}|${model}`;
+
+  // The timestamp identifies the turn, so a reply that lands after the turn
+  // was deleted or the conversation replaced is dropped instead of misplaced.
+  const setCard = (timestamp, model, card) => {
+    setMessages(prev => prev.map(m => m.timestamp === timestamp && m.responses
+      ? { ...m, responses: m.responses.map(r => r.model === model ? card : r) }
+      : m));
+  };
+
+  // Query one model for one turn and fill its card. `history` is the conversation before the turn.
+  // One request per model, so a timeout or crash in one request can't discard the others.
+  // Send the multi-model turns through intact; callMultipleLLMs gives each model its own
+  // history, so no model reads another's reply as something it said.
+  const queryModel = async (model, history, timestamp) => {
+    const key = cardKey(timestamp, model);
+    const controller = new AbortController();
+    inFlight.current.set(key, controller);
+    let result;
+    try {
+      const response = await fetch('/api/llm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: 'multi-chat',
+          messages: history.filter(m => m.role !== 'synthesis'),
+          models: [model],
+          temperature,
+          systemPrompt,
+          apiKeys,
+          reasoning: reasoning !== 'off' ? reasoning : null,
+          panelMode,
+          webSearch
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.responses?.[0]) {
+        throw new Error(data.error || `HTTP error ${response.status}`);
+      }
+      result = data.responses[0];
+    } catch (error) {
+      if (!controller.signal.aborted) console.error(`Error from ${model}:`, error);
+      result = { model, error: controller.signal.aborted ? 'Stopped' : error.message, success: false, duration: 0 };
+    } finally {
+      inFlight.current.delete(key);
+    }
+    setCard(timestamp, model, result);
+  };
+
   // Query the selected models for the given conversation (ending in a user turn)
   // and append the assistant turn, filling each model's card as its reply arrives.
   // Shared by send and retry.
   const runMessages = async (newMessages) => {
     if (selectedModels.length === 0) return;
-    setIsLoading(true);
-
-    try {
-      // Send the multi-model turns through intact; callMultipleLLMs gives each model its own
-      // history, so no model reads another's reply as something it said.
-      const messagesForAPI = newMessages.filter(m => m.role !== 'synthesis');
-
-      // One request per model, so a timeout or crash in one request can't discard the others.
-      const queryModel = async (model) => {
-        try {
-          const response = await fetch('/api/llm', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'multi-chat',
-              messages: messagesForAPI,
-              models: [model],
-              temperature,
-              systemPrompt,
-              apiKeys,
-              reasoning: reasoning !== 'off' ? reasoning : null,
-              panelMode,
-              webSearch
-            })
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok || !data.responses?.[0]) {
-            throw new Error(data.error || `HTTP error ${response.status}`);
-          }
-          return data.responses[0];
-        } catch (error) {
-          console.error(`Error from ${model}:`, error);
-          return { model, error: error.message, success: false, duration: 0 };
-        }
-      };
-
-      // The timestamp identifies this turn, so a reply that lands after the turn
-      // was deleted or the conversation replaced is dropped instead of misplaced.
-      const timestamp = new Date().toISOString();
-      setMessages([...newMessages, {
-        role: 'assistant',
-        responses: selectedModels.map(model => ({ model, pending: true })),
-        timestamp
-      }]);
-
-      await Promise.all(selectedModels.map(async (model) => {
-        const result = await queryModel(model);
-        setMessages(prev => prev.map(m => m.timestamp === timestamp && m.responses
-          ? { ...m, responses: m.responses.map(r => r.model === model ? result : r) }
-          : m));
-      }));
-    } finally {
-      setIsLoading(false);
-    }
+    const timestamp = new Date().toISOString();
+    setMessages([...newMessages, {
+      role: 'assistant',
+      responses: selectedModels.map(model => ({ model, pending: true })),
+      timestamp
+    }]);
+    await Promise.all(selectedModels.map(model => queryModel(model, newMessages, timestamp)));
   };
+
+  // A pending card with no request behind it (a conversation exported mid-reply, then imported)
+  // is settled directly, so it can't block sending forever.
+  const stopCard = (timestamp, model) => {
+    const controller = inFlight.current.get(cardKey(timestamp, model));
+    if (controller) controller.abort();
+    else setCard(timestamp, model, { model, error: 'Stopped', success: false, duration: 0 });
+  };
+
+  // Re-query one model for an earlier turn, with the conversation as it stood before that turn.
+  const retryCard = (messageIndex, model) => {
+    const { timestamp } = messages[messageIndex];
+    setCard(timestamp, model, { model, pending: true });
+    queryModel(model, messages.slice(0, messageIndex), timestamp);
+  };
+
+  // Sending waits on every card, so a stopped or failed card unblocks the conversation.
+  const awaitingReplies = messages.some(m => m.responses?.some(r => r.pending));
+  const busy = isSynthesizing || awaitingReplies;
 
   const handleSynthesize = async (messageIndex) => {
     const message = messages[messageIndex];
     if (!message.responses) return;
 
-    setIsLoading(true);
+    setIsSynthesizing(true);
     try {
       const response = await fetch('/api/llm', {
         method: 'POST',
@@ -180,7 +205,7 @@ export default function Home() {
       console.error('Error:', error);
       alert('Failed to synthesize responses');
     } finally {
-      setIsLoading(false);
+      setIsSynthesizing(false);
     }
   };
 
@@ -206,7 +231,7 @@ export default function Home() {
 
   // Re-run this user message: drop everything after it and re-query the models.
   const retryFromIndex = (index) => {
-    if (isLoading) return;
+    if (busy) return;
     const truncated = messages.slice(0, index + 1);
     setMessages(truncated);
     runMessages(truncated);
@@ -525,7 +550,7 @@ export default function Home() {
                   <div className="flex justify-end items-start gap-2">
                     <button
                       onClick={() => retryFromIndex(index)}
-                      disabled={isLoading}
+                      disabled={busy}
                       className="text-xs text-gray-400 hover:text-blue-500 mt-3 disabled:opacity-40 disabled:hover:text-gray-400"
                       title="Retry this message"
                     >
@@ -599,11 +624,34 @@ export default function Home() {
                                     )}
                                   </span>
                                 )}
+                                {response.pending && message.timestamp && (
+                                  <button
+                                    onClick={() => stopCard(message.timestamp, response.model)}
+                                    className="flex items-center gap-1 text-xs text-gray-500 hover:text-red-600"
+                                    title="Stop waiting for this model"
+                                  >
+                                    <StopIcon className="w-3 h-3" />
+                                    Stop
+                                  </button>
+                                )}
                                 {!response.success && !response.pending && (
-                                  <span className="flex items-center gap-1 text-xs text-red-600">
-                                    <ExclamationCircleIcon className="w-3 h-3" />
-                                    Error
-                                  </span>
+                                  <>
+                                    <span className="flex items-center gap-1 text-xs text-red-600">
+                                      <ExclamationCircleIcon className="w-3 h-3" />
+                                      Error
+                                    </span>
+                                    {message.timestamp && (
+                                      <button
+                                        onClick={() => retryCard(index, response.model)}
+                                        disabled={isSynthesizing}
+                                        className="flex items-center gap-1 text-xs text-gray-500 hover:text-blue-600 disabled:opacity-40 disabled:hover:text-gray-500"
+                                        title="Retry this model"
+                                      >
+                                        <ArrowPathIcon className="w-3 h-3" />
+                                        Retry
+                                      </button>
+                                    )}
+                                  </>
                                 )}
                               </div>
                             </div>
@@ -659,7 +707,7 @@ export default function Home() {
                       <div className="flex justify-center">
                         <button
                           onClick={() => handleSynthesize(index)}
-                          disabled={isLoading}
+                          disabled={busy}
                           className="px-3 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Synthesize responses"
                         >
@@ -709,7 +757,7 @@ export default function Home() {
                                 setTimeout(() => handleSynthesize(priorMessageIndex), 100);
                               }
                             }}
-                            disabled={isLoading}
+                            disabled={busy}
                             className="text-xs px-2 py-1 text-blue-600 hover:bg-blue-50 rounded disabled:opacity-50"
                             title="Re-synthesize responses"
                           >
@@ -725,7 +773,7 @@ export default function Home() {
             ))}
 
             {/* Model turns show per-card progress; this covers synthesis */}
-            {isLoading && !messages.some(m => m.responses?.some(r => r.pending)) && (
+            {isSynthesizing && (
               <div className="flex justify-center">
                 <div className="animate-pulse text-gray-500">Thinking...</div>
               </div>
@@ -772,14 +820,14 @@ export default function Home() {
                   }
                 }}
                 placeholder={selectedModels.length === 0 ? "Select models first..." : "Ask a question..."}
-                disabled={isLoading || selectedModels.length === 0}
+                disabled={busy || selectedModels.length === 0}
                 rows={1}
                 style={{ overflow: 'hidden', resize: 'none' }}
                 className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
               />
               <button
                 onClick={handleSendMessage}
-                disabled={isLoading || !input.trim() || selectedModels.length === 0}
+                disabled={busy || !input.trim() || selectedModels.length === 0}
                 className="px-4 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Send message"
               >
