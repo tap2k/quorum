@@ -9,7 +9,7 @@ This file provides context for AI coding assistants (Claude Code, Cursor, Codex,
 - Compare responses from different AI providers side-by-side
 - Customize system prompts for each conversation
 - Synthesize insights from multiple AI responses
-- ~75 current models (173 including legacy) across 25+ labs: direct (Anthropic, OpenAI, Google, xAI, Meta), DeepInfra-hosted open models, and every runnable modelun consensus-panel model via OpenRouter
+- ~75 current models (172 including legacy) across 25+ labs: direct (Anthropic, OpenAI, Google, xAI, Meta), DeepInfra-hosted open models, and every runnable modelun consensus-panel model via OpenRouter
 
 ## Development Commands
 

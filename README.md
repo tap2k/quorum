@@ -18,7 +18,7 @@ Quorum enables simultaneous conversations with multiple Large Language Models, a
 
 ## Supported Models
 
-Quorum currently ships configs for **~75 current models (173 including legacy) across 25+ labs**, including every runnable model on the [modelun](https://github.com/tap2k/modelun) consensus panel. A few highlights:
+Quorum currently ships configs for **~75 current models (172 including legacy) across 25+ labs**, including every runnable model on the [modelun](https://github.com/tap2k/modelun) consensus panel. A few highlights:
 
 - **Anthropic** — Claude Fable 5.2, Mythos 5, Opus 5.5, Sonnet 5.5, Haiku 5.5
 - **OpenAI** — GPT-6.2 Astra, GPT-6.2 Sol, GPT-6 Luna, GPT-5.6 Terra
