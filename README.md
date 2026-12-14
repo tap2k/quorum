@@ -21,7 +21,7 @@ Quorum enables simultaneous conversations with multiple Large Language Models, a
 Quorum currently ships configs for **~75 current models (172 including legacy) across 25+ labs**, including every runnable model on the [modelun](https://github.com/tap2k/modelun) consensus panel. A few highlights:
 
 - **Anthropic** — Claude Fable 5.2, Mythos 5, Opus 5.5, Sonnet 5.5, Haiku 5.5
-- **OpenAI** — GPT-6.2 Astra, GPT-6.2 Sol, GPT-6 Luna, GPT-5.6 Terra
+- **OpenAI** — GPT-6.3 Astra, GPT-6.2 Sol, GPT-6 Luna, GPT-5.6 Terra
 - **Google** — Gemini 4 Argon, Carbon, Neon, Hydrogen, 3.1 Pro, 3.8 Flash, 3.5 Flash Lite
 - **xAI** — Grok 4.7
 - **Meta** — Muse Wonder, Muse Spark 1.3; Muse Glimmer 30B, Llama 4 Scout *(via DeepInfra)*

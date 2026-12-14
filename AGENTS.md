@@ -76,7 +76,7 @@ Environment variables are configured in `.env` file (see `.env.example` for temp
 Hand-written entries (pricing, context windows, provider routing, per-model quirks) live in [`lib/llm.js`](lib/llm.js) under `handWrittenModels`; `modelConfigs` adds the generated panel models. Highlights by provider:
 
 - **Anthropic** — Claude Fable 5.2, Mythos 5, Opus 5.5, Sonnet 5.5, Haiku 5.5 (+ legacy Fable 5.1, Fable 5, Opus 5, Sonnet 5, Haiku 4.5, Opus 4.5–4.8, Sonnet 4.5–4.6)
-- **OpenAI** — GPT-6.2 Astra, GPT-6.2 Sol, GPT-6 Luna, GPT-5.6 Terra
+- **OpenAI** — GPT-6.3 Astra, GPT-6.2 Sol, GPT-6 Luna, GPT-5.6 Terra
 - **Google** — Gemini 4 Argon, Carbon, Neon, Hydrogen, 3.1 Pro, 3.8 Flash, 3.5 Flash Lite
 - **xAI** — Grok 4.7
 - **Meta** — Muse Wonder, Muse Spark 1.3 (direct via Meta Model API); Muse Glimmer 30B, Llama 4 Scout (via DeepInfra)
